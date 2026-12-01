@@ -19,10 +19,10 @@ Thumbs.db
 logs/
 
 # 密钥与本地环境；示例文件保留
-#.env
-#.env.*
-#!.env.example
-#!.env.*.example
+.env
+.env.*
+!.env.example
+!.env.*.example
 
 # ==========================================
 # Java / JVM（Maven + Gradle）
