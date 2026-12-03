@@ -30,3 +30,29 @@ An enterprise-grade AI Agent platform.
 
 ```bash
 uv sync
+```
+### 2,Start PostgreSQL
+
+```bash
+docker compose up -d postgres
+```
+
+### 3,Initialize database migration
+
+```bash
+uv run alembic revision --autogenerate -m "create tenants table"
+uv run alembic upgrade head
+```
+### 4,Tests
+```bash
+uv run pytest -v
+```
+### 5,Code Quality
+```bash
+uv run ruff check .
+uv run ruff format .
+```
+### 6,项目后端启动
+```bash
+uv run uvicorn app.main:app --reload
+```
