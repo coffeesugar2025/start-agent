@@ -38,6 +38,11 @@ app.include_router(
     prefix=settings.api_v1_prefix,
 )
 
+from app.core.exception_handlers import (
+    register_exception_handlers,
+)
+
+register_exception_handlers(app)
 
 @app.get("/")
 async def root():
