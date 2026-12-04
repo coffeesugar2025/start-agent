@@ -249,3 +249,155 @@ UNIQUE (id, tenant_id);
 ALTER TABLE agent_versions
 ADD CONSTRAINT uq_agent_versions_id_agent
 UNIQUE (id, agent_definition_id);
+
+
+CREATE TABLE task_executions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    task_id UUID NOT NULL
+        REFERENCES agent_tasks(id),
+
+    sequence_no INTEGER NOT NULL,
+
+    status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+
+    timeout_seconds INTEGER NOT NULL DEFAULT 600,
+
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+
+    next_retry_at TIMESTAMPTZ,
+
+    error_code VARCHAR(100),
+    error_message TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_task_executions_sequence
+        UNIQUE (task_id, sequence_no),
+
+    CONSTRAINT ck_task_executions_status
+        CHECK (
+            status IN (
+                'PENDING',
+                'RUNNING',
+                'RETRY_WAIT',
+                'SUCCEEDED',
+                'FAILED',
+                'CANCEL_REQUESTED',
+                'CANCELLED'
+            )
+        ),
+
+    CONSTRAINT ck_task_executions_attempts
+        CHECK (
+            max_attempts > 0
+            AND attempt_count >= 0
+            AND attempt_count <= max_attempts
+        ),
+
+    CONSTRAINT ck_task_executions_timeout
+        CHECK (timeout_seconds > 0),
+
+    CONSTRAINT ck_task_executions_time
+        CHECK (
+            completed_at IS NULL
+            OR (
+                started_at IS NOT NULL
+                AND completed_at >= started_at
+            )
+        )
+);
+CREATE INDEX ix_task_executions_task_id
+ON task_executions(task_id);
+
+CREATE INDEX ix_task_executions_status
+ON task_executions(status);
+
+CREATE INDEX ix_task_executions_retry
+ON task_executions(next_retry_at)
+WHERE status = 'RETRY_WAIT';
+CREATE UNIQUE INDEX uq_task_executions_active
+ON task_executions(task_id)
+WHERE status IN (
+    'PENDING',
+    'RUNNING',
+    'RETRY_WAIT',
+    'CANCEL_REQUESTED'
+);
+
+CREATE TABLE task_attempts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    execution_id UUID NOT NULL
+        REFERENCES task_executions(id),
+
+    attempt_no INTEGER NOT NULL,
+
+    status VARCHAR(30) NOT NULL DEFAULT 'RUNNING',
+
+    worker_id VARCHAR(200),
+
+    retryable BOOLEAN NOT NULL DEFAULT FALSE,
+
+    error_code VARCHAR(100),
+    error_message TEXT,
+
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ,
+
+    heartbeat_at TIMESTAMPTZ,
+    lease_expires_at TIMESTAMPTZ,
+
+    duration_ms BIGINT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_task_attempts_number
+        UNIQUE (execution_id, attempt_no),
+
+    CONSTRAINT ck_task_attempts_number
+        CHECK (attempt_no > 0),
+
+    CONSTRAINT ck_task_attempts_status
+        CHECK (
+            status IN (
+                'RUNNING',
+                'SUCCEEDED',
+                'FAILED',
+                'TIMED_OUT',
+                'CANCELLED'
+            )
+        ),
+
+    CONSTRAINT ck_task_attempts_time
+        CHECK (
+            completed_at IS NULL
+            OR completed_at >= started_at
+        ),
+
+    CONSTRAINT ck_task_attempts_duration
+        CHECK (
+            duration_ms IS NULL
+            OR duration_ms >= 0
+        )
+);
+CREATE INDEX ix_task_attempts_execution_id
+ON task_attempts(execution_id);
+
+CREATE INDEX ix_task_attempts_status
+ON task_attempts(status);
+
+CREATE INDEX ix_task_attempts_worker
+ON task_attempts(worker_id);
+
+CREATE INDEX ix_task_attempts_expired_lease
+ON task_attempts(lease_expires_at)
+WHERE status = 'RUNNING';
+CREATE UNIQUE INDEX uq_task_attempts_running
+ON task_attempts(execution_id)
+WHERE status = 'RUNNING';
