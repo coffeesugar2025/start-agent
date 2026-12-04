@@ -24,3 +24,18 @@ class AgentVersionNotPublishedError(AppError):
 
 class DefaultAgentVersionNotFoundError(AppError):
     pass
+
+class TaskNotFoundError(AppError):
+    pass
+
+
+class TaskIdempotencyConflictError(AppError):
+    pass
+
+
+class InvalidTaskTransitionError(AppError):
+    pass
+
+
+class TaskCancellationError(AppError):
+    pass

@@ -150,3 +150,102 @@ CREATE TRIGGER trg_agent_version_immutability
 BEFORE UPDATE ON agent_versions
 FOR EACH ROW
 EXECUTE FUNCTION protect_agent_version_immutability();
+
+CREATE TABLE agent_tasks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    tenant_id UUID NOT NULL,
+
+    agent_definition_id UUID NOT NULL,
+
+    agent_version_id UUID NOT NULL,
+
+    name VARCHAR(200) NOT NULL,
+
+    status VARCHAR(30) NOT NULL DEFAULT 'pending',
+
+    input JSONB NOT NULL,
+
+    result JSONB,
+
+    error_code VARCHAR(100),
+
+    error_message TEXT,
+
+    idempotency_key VARCHAR(128),
+
+    request_hash VARCHAR(64) NOT NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    started_at TIMESTAMPTZ,
+
+    completed_at TIMESTAMPTZ,
+
+    CONSTRAINT fk_agent_tasks_tenant_agent
+        FOREIGN KEY (agent_definition_id, tenant_id)
+        REFERENCES agent_definitions(id, tenant_id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_agent_tasks_agent_version
+        FOREIGN KEY (agent_version_id, agent_definition_id)
+        REFERENCES agent_versions(id, agent_definition_id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT ck_agent_tasks_status
+        CHECK (
+            status IN (
+                'pending',
+                'queued',
+                'running',
+                'succeeded',
+                'failed',
+                'cancel_requested',
+                'cancelled'
+            )
+        ),
+
+    CONSTRAINT ck_agent_tasks_completed_at
+        CHECK (
+            status NOT IN ('succeeded', 'failed', 'cancelled')
+            OR completed_at IS NOT NULL
+        ),
+
+    CONSTRAINT ck_agent_tasks_started_at
+        CHECK (
+            status NOT IN (
+                'running',
+                'succeeded',
+                'failed',
+                'cancel_requested'
+            )
+            OR started_at IS NOT NULL
+        )
+);
+
+-- 按租户查询任务
+CREATE INDEX ix_agent_tasks_tenant_created
+ON agent_tasks(tenant_id, created_at DESC);
+
+-- 按状态查询待调度任务
+CREATE INDEX ix_agent_tasks_status_created
+ON agent_tasks(status, created_at);
+
+-- 按 Agent 查询任务
+CREATE INDEX ix_agent_tasks_agent_created
+ON agent_tasks(agent_definition_id, created_at DESC);
+
+-- 同一个租户下，幂等键不能重复
+CREATE UNIQUE INDEX uq_agent_tasks_tenant_idempotency
+ON agent_tasks(tenant_id, idempotency_key)
+WHERE idempotency_key IS NOT NULL;
+
+ALTER TABLE agent_definitions
+ADD CONSTRAINT uq_agent_definitions_id_tenant
+UNIQUE (id, tenant_id);
+
+ALTER TABLE agent_versions
+ADD CONSTRAINT uq_agent_versions_id_agent
+UNIQUE (id, agent_definition_id);
