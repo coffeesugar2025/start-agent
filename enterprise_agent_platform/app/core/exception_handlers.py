@@ -72,3 +72,55 @@ def register_exception_handlers(app: FastAPI):
             status_code=404,
             content={"detail": str(exc)},
         )
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+from app.core.exceptions import (
+    TaskNotFoundError,
+    TaskIdempotencyConflictError,
+    InvalidTaskTransitionError,
+    TaskCancellationError,
+)
+
+
+def register_task_exception_handlers(app):
+
+    @app.exception_handler(TaskNotFoundError)
+    async def task_not_found_handler(
+        request: Request,
+        exc: TaskNotFoundError,
+    ):
+        return JSONResponse(
+            status_code=404,
+            content={"detail": str(exc)},
+        )
+
+    @app.exception_handler(TaskIdempotencyConflictError)
+    async def idempotency_conflict_handler(
+        request: Request,
+        exc: TaskIdempotencyConflictError,
+    ):
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc)},
+        )
+
+    @app.exception_handler(InvalidTaskTransitionError)
+    async def invalid_transition_handler(
+        request: Request,
+        exc: InvalidTaskTransitionError,
+    ):
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc)},
+        )
+
+    @app.exception_handler(TaskCancellationError)
+    async def task_cancellation_handler(
+        request: Request,
+        exc: TaskCancellationError,
+    ):
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc)},
+        )
