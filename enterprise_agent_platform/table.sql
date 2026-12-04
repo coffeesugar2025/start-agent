@@ -50,3 +50,55 @@ CREATE TABLE agent_definitions (
 
 CREATE INDEX ix_agent_definitions_tenant_id
     ON agent_definitions(tenant_id);
+
+CREATE TABLE agent_versions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    agent_definition_id UUID NOT NULL,
+
+    version VARCHAR(50) NOT NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+
+    config JSONB NOT NULL,
+
+    config_schema_version INTEGER NOT NULL DEFAULT 1,
+
+    config_hash VARCHAR(64) NOT NULL,
+
+    changelog TEXT,
+
+    is_default BOOLEAN NOT NULL DEFAULT FALSE,
+
+    published_at TIMESTAMPTZ,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT fk_agent_versions_definition
+        FOREIGN KEY (agent_definition_id)
+        REFERENCES agent_definitions(id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT uq_agent_versions_agent_version
+        UNIQUE (agent_definition_id, version),
+
+    CONSTRAINT ck_agent_versions_status
+        CHECK (status IN ('draft', 'published', 'deprecated')),
+
+    CONSTRAINT ck_agent_versions_schema_version
+        CHECK (config_schema_version >= 1),
+
+    CONSTRAINT ck_agent_versions_default_status
+        CHECK (is_default = FALSE OR status = 'published'),
+
+    CONSTRAINT ck_agent_versions_published_at
+        CHECK (status = 'draft' OR published_at IS NOT NULL)
+);
+CREATE INDEX ix_agent_versions_agent_status
+    ON agent_versions(agent_definition_id, status);
+
+CREATE UNIQUE INDEX uq_agent_versions_default
+    ON agent_versions(agent_definition_id)
+    WHERE is_default = TRUE;
