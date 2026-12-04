@@ -102,3 +102,51 @@ CREATE INDEX ix_agent_versions_agent_status
 CREATE UNIQUE INDEX uq_agent_versions_default
     ON agent_versions(agent_definition_id)
     WHERE is_default = TRUE;
+
+CREATE OR REPLACE FUNCTION protect_agent_version_immutability()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- 已发布或已废弃版本的配置内容不可修改
+    IF OLD.status IN ('published', 'deprecated') THEN
+
+        IF NEW.version IS DISTINCT FROM OLD.version
+            OR NEW.config IS DISTINCT FROM OLD.config
+            OR NEW.config_schema_version
+                IS DISTINCT FROM OLD.config_schema_version
+            OR NEW.config_hash IS DISTINCT FROM OLD.config_hash
+            OR NEW.changelog IS DISTINCT FROM OLD.changelog
+        THEN
+            RAISE EXCEPTION
+                'Published agent version configuration is immutable';
+        END IF;
+
+    END IF;
+
+    -- 限制状态流转
+    IF OLD.status = 'draft'
+        AND NEW.status NOT IN ('draft', 'published')
+    THEN
+        RAISE EXCEPTION 'Invalid agent version transition';
+    END IF;
+
+    IF OLD.status = 'published'
+        AND NEW.status NOT IN ('published', 'deprecated')
+    THEN
+        RAISE EXCEPTION 'Invalid agent version transition';
+    END IF;
+
+    IF OLD.status = 'deprecated'
+        AND NEW.status <> 'deprecated'
+    THEN
+        RAISE EXCEPTION 'Deprecated version cannot be reactivated';
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+
+CREATE TRIGGER trg_agent_version_immutability
+BEFORE UPDATE ON agent_versions
+FOR EACH ROW
+EXECUTE FUNCTION protect_agent_version_immutability();
