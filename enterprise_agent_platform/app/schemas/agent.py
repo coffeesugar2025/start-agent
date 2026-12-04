@@ -181,3 +181,34 @@ class AgentVersionResponse(BaseModel):
     published_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class AgentDefinitionUpdate(BaseModel):
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+    )
+
+    description: str | None = None
+
+    category: str | None = Field(
+        default=None,
+        max_length=100,
+    )
+
+
+class AgentListResponse(BaseModel):
+    items: list[AgentDefinitionResponse]
+    total: int
+    offset: int
+    limit: int
+
+
+class AgentVersionListResponse(BaseModel):
+    items: list[AgentVersionResponse]
+    total: int
+    offset: int
+    limit: int
