@@ -1,49 +1,65 @@
 from contextlib import AsyncExitStack
+from typing import Any
 
 
 class RuntimeResources:
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._stack = AsyncExitStack()
-        self._entered = False
+        self._resources: dict[str, Any] = {}
         self._closed = False
 
     async def __aenter__(self):
-        if self._entered:
-            raise RuntimeError(
-                "RuntimeResources already entered"
-            )
+        await self._stack.__aenter__()
+        return self
 
+    async def __aexit__(
+        self,
+        exc_type,
+        exc_val,
+        exc_tb,
+    ):
+        await self.aclose()
+
+    def register(
+        self,
+        name: str,
+        resource: Any,
+    ) -> None:
         if self._closed:
             raise RuntimeError(
                 "RuntimeResources already closed"
             )
 
-        await self._stack.__aenter__()
-        self._entered = True
-
-        return self
-
-    async def enter_async_context(self, resource):
-        if not self._entered or self._closed:
-            raise RuntimeError(
-                "RuntimeResources is not active"
+        if name in self._resources:
+            raise ValueError(
+                f"Resource already registered: {name}"
             )
 
+        self._resources[name] = resource
+
+    def get(self, name: str) -> Any:
+        if self._closed:
+            raise RuntimeError(
+                "RuntimeResources already closed"
+            )
+
+        try:
+            return self._resources[name]
+        except KeyError:
+            raise KeyError(
+                f"Runtime resource not found: {name}"
+            )
+
+    async def enter_async_context(self, resource):
         return await self._stack.enter_async_context(
             resource
         )
 
-    def push_async_callback(self, callback, *args, **kwargs):
-        if not self._entered or self._closed:
-            raise RuntimeError(
-                "RuntimeResources is not active"
-            )
-
+    def push_async_callback(self, callback, *args):
         self._stack.push_async_callback(
             callback,
             *args,
-            **kwargs,
         )
 
     async def aclose(self):
@@ -52,25 +68,7 @@ class RuntimeResources:
 
         self._closed = True
 
-        if self._entered:
+        try:
             await self._stack.aclose()
-
-    async def __aexit__(
-        self,
-        exc_type,
-        exc_value,
-        traceback,
-    ):
-        if self._closed:
-            return False
-
-        self._closed = True
-
-        if self._entered:
-            return await self._stack.__aexit__(
-                exc_type,
-                exc_value,
-                traceback,
-            )
-
-        return False
+        finally:
+            self._resources.clear()
