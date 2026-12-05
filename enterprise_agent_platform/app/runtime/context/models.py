@@ -4,13 +4,32 @@ from uuid import UUID
 
 from dataclasses import dataclass
 
+from app.runtime.context.agent import AgentContext
 from app.runtime.context.identity import IdentityContext
 from app.runtime.context.execution import (
     ExecutionMetadata,
     RuntimeControl,
 )
+from app.runtime.context.knowledge import KnowledgeContext
 from app.runtime.context.resources import RuntimeResources
+from app.runtime.context.tools import ToolContext
 
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class ModelConfig:
+    provider: str
+
+    model_name: str
+
+    temperature: float = 0.2
+
+    max_tokens: int = 4096
+
+    timeout_seconds: int = 60
+
+    max_retries: int = 2
 
 @dataclass(slots=True)
 class RuntimeContext:
@@ -31,16 +50,21 @@ class RuntimeContext:
 
     resources: RuntimeResources
 
-@dataclass(frozen=True, slots=True)
-class KnowledgeContext:
+    async def __aenter__(self):
+        await self.resources.__aenter__()
+        return self
 
-    knowledge_base_ids: tuple[UUID, ...]
-
-    memory_enabled: bool
-
-    memory_scope: str
-
-    max_retrieval_results: int = 5
+    async def __aexit__(
+        self,
+        exc_type,
+        exc_value,
+        traceback,
+    ):
+        return await self.resources.__aexit__(
+            exc_type,
+            exc_value,
+            traceback,
+        )
 
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -70,20 +94,15 @@ class AgentConfig(BaseModel):
         default_factory=list,
     )
 
+import httpx
 
-from dataclasses import dataclass
 
+async def prepare_http_client(runtime_context):
 
-@dataclass(frozen=True, slots=True)
-class ModelConfig:
-    provider: str
+    client = await (
+        runtime_context.resources.enter_async_context(
+            httpx.AsyncClient(timeout=30)
+        )
+    )
 
-    model_name: str
-
-    temperature: float = 0.2
-
-    max_tokens: int = 4096
-
-    timeout_seconds: int = 60
-
-    max_retries: int = 2
+    return client
