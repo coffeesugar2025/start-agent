@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-
+from app.messaging.redis_client import create_redis_client
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import setup_logging
@@ -16,6 +16,15 @@ async def lifespan(app: FastAPI):
     yield
 
     await close_database()
+
+    redis_client = create_redis_client()
+
+    app.state.redis = redis_client
+
+    try:
+        yield
+    finally:
+        await redis_client.aclose()
 
 
 app = FastAPI(

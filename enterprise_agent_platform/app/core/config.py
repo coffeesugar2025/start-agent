@@ -25,6 +25,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+    redis_url: str = "redis://localhost:6379/0"
+
 
 
 @lru_cache
