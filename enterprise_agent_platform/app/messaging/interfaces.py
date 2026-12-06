@@ -1,5 +1,6 @@
 from typing import Protocol
 
+from app.messaging.consumed import ConsumedJob
 from app.messaging.models import JobMessage
 
 
@@ -20,7 +21,7 @@ class JobConsumer(Protocol):
         consumer_name: str,
         count: int = 10,
         block_ms: int = 5000,
-    ) -> list:
+    ) -> list[ConsumedJob]:
         ...
 
     async def acknowledge(
