@@ -494,3 +494,86 @@ CREATE INDEX idx_state_checkpoints_thread_created
         state_thread_id,
         created_at DESC
     );
+CREATE TABLE outbox_events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    tenant_id UUID NOT NULL,
+
+    event_key VARCHAR(255) NOT NULL,
+
+    event_type VARCHAR(100) NOT NULL,
+
+    schema_version INTEGER NOT NULL DEFAULT 1,
+
+    aggregate_type VARCHAR(100) NOT NULL,
+
+    aggregate_id UUID NOT NULL,
+
+    execution_id UUID NULL,
+
+    payload JSONB NOT NULL,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+
+    attempts INTEGER NOT NULL DEFAULT 0,
+
+    max_attempts INTEGER NOT NULL DEFAULT 10,
+
+    available_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    locked_by VARCHAR(100),
+
+    locked_until TIMESTAMPTZ,
+
+    published_at TIMESTAMPTZ,
+
+    last_error TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_outbox_tenant_event_key
+        UNIQUE (tenant_id, event_key),
+
+    CONSTRAINT ck_outbox_status
+        CHECK (
+            status IN (
+                'PENDING',
+                'PROCESSING',
+                'PUBLISHED',
+                'FAILED'
+            )
+        ),
+
+    CONSTRAINT ck_outbox_attempts
+        CHECK (attempts >= 0),
+
+    CONSTRAINT ck_outbox_max_attempts
+        CHECK (max_attempts > 0),
+
+    CONSTRAINT ck_outbox_schema_version
+        CHECK (schema_version > 0),
+
+    CONSTRAINT ck_outbox_lock_fields
+        CHECK (
+            (
+                status = 'PROCESSING'
+                AND locked_by IS NOT NULL
+                AND locked_until IS NOT NULL
+            )
+            OR
+            (
+                status <> 'PROCESSING'
+                AND locked_by IS NULL
+                AND locked_until IS NULL
+            )
+        ),
+
+    CONSTRAINT ck_outbox_published_at
+        CHECK (
+            (status = 'PUBLISHED' AND published_at IS NOT NULL)
+            OR
+            (status <> 'PUBLISHED' AND published_at IS NULL)
+        )
+);
