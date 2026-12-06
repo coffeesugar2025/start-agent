@@ -401,3 +401,96 @@ WHERE status = 'RUNNING';
 CREATE UNIQUE INDEX uq_task_attempts_running
 ON task_attempts(execution_id)
 WHERE status = 'RUNNING';
+
+CREATE TABLE agent_state_threads (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    tenant_id UUID NOT NULL,
+    task_id UUID NOT NULL,
+    execution_id UUID NOT NULL,
+
+    thread_id VARCHAR(200) NOT NULL,
+    agent_definition_id UUID NOT NULL,
+    agent_version_id UUID NOT NULL,
+
+    status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE',
+
+    latest_checkpoint_id VARCHAR(200),
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_checkpoint_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+
+    CONSTRAINT uq_state_thread_thread_id
+        UNIQUE (thread_id),
+
+    CONSTRAINT uq_state_thread_execution
+        UNIQUE (tenant_id, execution_id),
+
+    CONSTRAINT ck_state_thread_status
+        CHECK (
+            status IN (
+                'ACTIVE',
+                'PAUSED',
+                'COMPLETED',
+                'FAILED',
+                'EXPIRED',
+                'DELETED'
+            )
+        )
+);
+
+CREATE INDEX idx_state_threads_tenant
+    ON agent_state_threads(tenant_id);
+
+CREATE INDEX idx_state_threads_execution
+    ON agent_state_threads(execution_id);
+
+CREATE INDEX idx_state_threads_expiration
+    ON agent_state_threads(expires_at)
+    WHERE expires_at IS NOT NULL;
+
+CREATE TABLE agent_state_checkpoints (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    tenant_id UUID NOT NULL,
+    state_thread_id UUID NOT NULL,
+
+    checkpoint_id VARCHAR(200) NOT NULL,
+    parent_checkpoint_id VARCHAR(200),
+
+    checkpoint_ns VARCHAR(200) NOT NULL DEFAULT '',
+
+    checkpoint_type VARCHAR(30) NOT NULL DEFAULT 'AUTO',
+
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT fk_state_checkpoints_thread
+        FOREIGN KEY (state_thread_id)
+        REFERENCES agent_state_threads(id),
+
+    CONSTRAINT uq_state_checkpoint
+        UNIQUE (
+            state_thread_id,
+            checkpoint_ns,
+            checkpoint_id
+        ),
+
+    CONSTRAINT ck_state_checkpoint_type
+        CHECK (
+            checkpoint_type IN (
+                'AUTO',
+                'MANUAL',
+                'RECOVERY'
+            )
+        )
+);
+
+CREATE INDEX idx_state_checkpoints_thread_created
+    ON agent_state_checkpoints(
+        state_thread_id,
+        created_at DESC
+    );
